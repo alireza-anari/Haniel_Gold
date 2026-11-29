@@ -111,6 +111,8 @@ npx cf deploy --secrets-file ./secrets.local.json
 
 ## 4. انتشار مستقیم محصول در کانال تلگرام
 
+Worker عمومی مشتری `haniel-gold-customer-pricing` از قبل روی D1 مشترک مستقر است؛ Secret سرویس Servix روی آن تنظیم شده و Cron نرخ هر ۳۰ دقیقه فعال است. فایل QA در پوشه `customer-pricing` را به‌عنوان Worker تولیدی Deploy نکن.
+
 این قابلیت در نسخه جدید Worker مدیریت، از صفحه جزئیات هر محصول در دسترس است. قبل از Deploy نسخه جدید:
 
 1. از D1 دیتابیس `haniel-gold-db` نسخه پشتیبان بگیر.
