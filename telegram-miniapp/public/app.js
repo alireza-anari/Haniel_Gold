@@ -276,6 +276,8 @@ async function productDetail(id){
   :pricing?.configured
    ?`تنظیمات قیمت عمومی این محصول ذخیره شده است؛ قبل از فعال‌سازی یا انتشار، وزن و مقادیر را بازبینی کن.`
    :`تنظیمات قیمت فروش این محصول هنوز کامل نیست. اجرت اولیه از فیلد اجرت خرید فقط به‌عنوان پیشنهاد آمده و باید با اجرت فروش واقعی جایگزین یا تأیید شود.`;
+ const canPublish=Number(pricing?.enabled)===1&&String(pricing?.profit_pct??'').trim()!==''&&imgs.length>0;
+ const defaultTelegramCaption=`${p.name}\nوزن: ${number(p.weight,4)} گرم\n\nبرای مشاهده جزئیات و قیمت به‌روز، دکمه زیر را انتخاب کنید.`;
  showModal(p.name,`<div class="form"><div class="row-actions"><span class="badge-role mono">${esc(p.sku)}</span><span class="pill ${p.available?'':'zero'}">${p.available?'موجود':'ناموجود'}</span></div>
  <div class="photo-grid">${imgs.map(i=>`<div class="photo-item"><img data-photo="${i.id}" alt="تصویر محصول">${isManager()?`<button data-action="deletePhoto" data-id="${i.id}" data-product="${p.id}">حذف</button>`:''}</div>`).join('')}</div>
  ${isManager()?`<form id="photo-form" class="field"><label>افزودن تصویر (JPG / PNG / WebP؛ فشرده‌سازی خودکار برای ذخیره امن در D1)</label><input class="input" type="file" name="image" accept="image/png,image/jpeg,image/webp" required><button class="btn outline" type="submit">آپلود تصویر</button></form>`:''}
@@ -296,6 +298,16 @@ async function productDetail(id){
    <p class="tiny muted">برای فعال‌سازی، درصد سود باید وارد شود. قیمت نهایی با نرخ ذخیره‌شده طلا در لحظه درخواست محاسبه می‌شود؛ قیمت محصول ذخیره نخواهد شد.</p>
    <button class="btn outline" type="submit">ذخیره تنظیمات قیمت عمومی</button>
   </form>
+ </section>
+ <section class="public-pricing-settings telegram-publish-settings">
+  <div class="form-section-title"><span class="form-section-index">۰۵</span><div><strong>انتشار مستقیم در تلگرام</strong><small>ارسال تصویر محصول همراه دکمه مشاهده قیمت</small></div></div>
+  ${canPublish?`<p class="form-hint">تصویر اول محصول به‌عنوان تصویر پست استفاده می‌شود. کپشن را پیش از انتشار ویرایش کن؛ قیمت در خود پست ثابت نمی‌شود و مشتری قیمت لحظه‌ای را از دکمه می‌بیند.</p>
+  <form id="telegram-publish-form" class="form">
+   <input type="hidden" name="request_key" value="${secureUuid()}">
+   <div class="field"><label for="telegram-caption">متن کپشن پست</label><textarea class="input" id="telegram-caption" name="caption" rows="5" maxlength="1024" required>${esc(defaultTelegramCaption)}</textarea><small class="tiny muted">حداکثر ۱۰۲۴ نویسه؛ متن بدون قالب‌بندی HTML ارسال می‌شود.</small></div>
+   <div class="row-actions"><button class="btn" type="submit">انتشار در کانال تلگرام</button></div>
+   <div id="telegram-publish-result" aria-live="polite"></div>
+  </form>`:`<p class="form-hint">${imgs.length===0?'برای انتشار، ابتدا حداقل یک تصویر برای محصول اضافه کن.':Number(pricing?.enabled)!==1||String(pricing?.profit_pct??'').trim()===''?'ابتدا تنظیمات قیمت عمومی را کامل و فعال کن.':'شرایط انتشار محصول کامل نیست.'}</p>`}
  </section>`:''}
  <div class="row-actions">${isManager()?button('ویرایش','editProduct',p.id,'outline'):''}${isSeller()?button('محاسبه / فروش','quickSale',p.id,'ghost'):''}</div></div>`);
  const photoForm=document.getElementById('photo-form');photoForm?.addEventListener('submit',async e=>{
@@ -310,6 +322,28 @@ async function productDetail(id){
    closeModal();await go('products');await productDetail(p.id);
    notice(data.enabled?'قیمت عمومی محصول فعال شد.':'تنظیمات قیمت عمومی ذخیره شد.');
   }catch(err){loadError(err)}
+ });
+ const publishForm=document.getElementById('telegram-publish-form');
+ publishForm?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!confirm(`محصول «${p.name}» همراه دکمه مشاهده قیمت در کانال HANI-EL GOLD منتشر شود؟`))return;
+  const submit=publishForm.querySelector('button[type="submit"]');
+  if(submit?.disabled)return;
+  if(submit){submit.disabled=true;submit.textContent='در حال انتشار…'}
+  try{
+   const result=await api('/api/telegram/publish',{method:'POST',body:JSON.stringify({
+    product_id:p.id,caption:publishForm.elements.caption.value,request_key:publishForm.elements.request_key.value
+   })});
+   const box=document.getElementById('telegram-publish-result');
+   if(box){
+    box.innerHTML=result.post_url
+     ?`<p class="form-hint">پست با موفقیت منتشر شد. <a href="${esc(result.post_url)}" target="_blank" rel="noopener noreferrer">مشاهده پست در تلگرام</a></p>`
+     :`<p class="form-hint">پست منتشر شد؛ شناسه پیام: <bdi>${number(result.message_id,0)}</bdi></p>`;
+   }
+   publishForm.elements.request_key.value=secureUuid();
+   notice(result.duplicate?'این درخواست قبلاً منتشر شده بود؛ پست تکراری ساخته نشد.':'محصول همراه دکمه مشاهده قیمت در کانال منتشر شد.');
+  }catch(err){loadError(err)}
+  finally{if(submit){submit.disabled=false;submit.textContent='انتشار در کانال تلگرام'}}
  });
 }
 async function renderMarket(){
