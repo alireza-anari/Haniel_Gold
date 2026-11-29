@@ -24,4 +24,14 @@ test('private manager and pricing controls require the configured owner', () => 
   assert.match(app, /name="maxRateChangePercent"[^>]*type="text"|type="text"[^>]*name="maxRateChangePercent"/);
   assert.match(app, /name="maxRateChangePercent"[^>]*inputmode="decimal"|inputmode="decimal"[^>]*name="maxRateChangePercent"/);
   assert.match(migration, /enabled INTEGER NOT NULL DEFAULT 0/);
+  assert.ok(worker.includes("if(path==='/api/telegram/publish'&&m==='POST'){\n  only(user.role==='owner');"));
+  assert.match(worker, /marketRateContext\(env\)/);
+  assert.match(worker, /sendTelegramPhoto\(/);
+  assert.match(worker, /telegram_publications/);
+  assert.match(app, /telegram-publish-form/);
+  assert.match(app, /انتشار مستقیم در تلگرام/);
+  assert.match(app, /مشاهده قیمت/);
+  assert.match(worker, /env\.TELEGRAM_CHANNEL_ID/);
+  assert.match(worker, /env\.PRICE_APP_LINK/);
+  assert.ok(!app.includes('BOT_TOKEN'));
 });
