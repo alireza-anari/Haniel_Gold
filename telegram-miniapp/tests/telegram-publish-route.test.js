@@ -107,7 +107,7 @@ test('owner can publish a product once and retries return the same Telegram mess
       })
     });
     const first = await worker.fetch(request(), env, {});
-    assert.equal(first.status, 201, await first.text());
+    assert.equal(first.status, 201);
     const firstBody = await first.json();
     assert.equal(firstBody.message_id, 125);
     assert.equal(firstBody.post_url, 'https://t.me/HanielGold/125');
