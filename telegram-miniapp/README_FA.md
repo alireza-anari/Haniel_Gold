@@ -1,6 +1,6 @@
 # HANI-EL GOLD — Telegram Mini App (Cloudflare)
 
-**نسخه 1.0 آزمایشی | ربات:** [@Hani_El_manager_bot](https://t.me/Hani_El_manager_bot)  
+**نسخه 1.0 آزمایشی | ربات:** [@HanielGold_Manager_Bot](https://t.me/HanielGold_Manager_Bot)  
 **میزبانی:** Cloudflare Workers + D1 (بدون R2)، با `workers.dev`  
 **وضعیت:** Worker مدیریت قبلاً در حساب Haniel مستقر شده است؛ آخرین نسخه گزارش‌شده پیش از این توسعه `4e90a35a-42a4-450b-80de-a0ac1c0ab208` است. قابلیت انتشار مستقیم تلگرام در این شاخه جدید است و هنوز روی Worker مستقر نشده است.
 
