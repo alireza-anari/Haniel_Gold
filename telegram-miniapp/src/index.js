@@ -1,4 +1,5 @@
-import { marketAdmin, approvePendingRate, approveRatePolicy } from '../../functions/_lib/gold-market.js';
+import { marketAdmin, approvePendingRate, approveRatePolicy, marketRateContext } from '../../functions/_lib/gold-market.js';
+import { normalizeTelegramCaption, sendTelegramPhoto, TelegramPublishError } from './telegram-publisher.js';
 import {asciiDigits,dec,fmt,valid,quantity,purchaseUnitCost,quote} from './finance.js';
 
 const STOCK_SQL=`SELECT p.*,p.purchased_qty-COALESCE((SELECT SUM(s.quantity) FROM sales s WHERE s.product_id=p.id AND s.voided=0),0) available,
@@ -254,6 +255,70 @@ async function apiRequest(req,env,url,user){
    id,labor,profit,accessories,discount,enabled,showProfit);
   await auditBatch(db,user,'product.public_pricing','product',id,enabled?'public_enabled':'public_pricing_updated');
   return reply({ok:true,enabled:!!enabled});
+ }
+ if(path==='/api/telegram/publish'&&m==='POST'){
+  only(user.role==='owner');
+  if(!env.BOT_TOKEN||!env.TELEGRAM_CHANNEL_ID||!env.PRICE_APP_LINK)
+   err('تنظیمات انتشار تلگرام روی سرور کامل نیست.',503);
+  const body=await readJson(req,12000),productId=Number(body.product_id);
+  if(!Number.isSafeInteger(productId)||productId<1)err('شناسه محصول معتبر نیست.');
+  const requestKey=safeText(body.request_key,80);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestKey))
+   err('شناسه یکتای انتشار معتبر نیست.');
+  let caption;
+  try{caption=normalizeTelegramCaption(body.caption)}catch(e){err(e.message,400);}
+  const p=await first(db,`SELECT p.id,p.name,p.sku,pp.enabled,pp.profit_pct,
+   (SELECT i.id FROM images i WHERE i.product_id=p.id ORDER BY i.id LIMIT 1) image_id
+   FROM products p JOIN product_public_pricing pp ON pp.product_id=p.id WHERE p.id=?`,productId);
+  if(!p)err('محصول یا تنظیمات قیمت عمومی آن پیدا نشد.',404);
+  if(Number(p.enabled)!==1||p.profit_pct===null||String(p.profit_pct).trim()==='')
+   err('ابتدا قیمت عمومی محصول را کامل و فعال کن.',409);
+  if(!p.image_id)err('ابتدا حداقل یک تصویر برای محصول ثبت کن.',409);
+  const market=await marketRateContext(env);
+  if(market.status!=='ready')err('نرخ طلا معتبر و تأییدشده نیست؛ فعلاً امکان انتشار قیمت وجود ندارد.',409);
+  const photo=await first(db,'SELECT mime,image_blob FROM images WHERE id=? AND product_id=?',p.image_id,productId);
+  if(!photo?.image_blob||!['image/jpeg','image/png','image/webp'].includes(photo.mime))
+   err('تصویر اصلی محصول برای انتشار قابل استفاده نیست.',409);
+  let prior=await first(db,'SELECT * FROM telegram_publications WHERE request_key=?',requestKey);
+  if(prior?.status==='sent')return reply({ok:true,duplicate:true,message_id:prior.message_id,post_url:prior.post_url||null},200);
+  if(prior?.status==='sending'||prior?.status==='unknown')
+   err('نتیجه درخواست قبلی هنوز قابل تأیید نیست؛ ابتدا کانال را بررسی کن و از انتشار دوباره خودداری کن.',409);
+  if(prior?.status==='failed'){
+   const claimed=await run(db,"UPDATE telegram_publications SET status='sending',error_code='' WHERE request_key=? AND status='failed'",requestKey);
+   if(claimed.meta?.changes!==1)err('درخواست انتشار هم‌زمان تغییر کرده است؛ دوباره وضعیت را بررسی کن.',409);
+  }else{
+   try{
+    await run(db,`INSERT INTO telegram_publications(request_key,product_id,channel_id,caption,status,created_by)
+     VALUES(?,?,?,?,'sending',?)`,requestKey,productId,String(env.TELEGRAM_CHANNEL_ID),caption,user.id);
+   }catch(error){
+    prior=await first(db,'SELECT * FROM telegram_publications WHERE request_key=?',requestKey);
+    if(prior?.status==='sent')return reply({ok:true,duplicate:true,message_id:prior.message_id,post_url:prior.post_url||null},200);
+    if(prior)err('این درخواست انتشار قبلاً شروع شده است؛ ابتدا وضعیت کانال را بررسی کن.',409);
+    throw error;
+   }
+  }
+  let sent;
+  try{
+   sent=await sendTelegramPhoto({
+    botToken:env.BOT_TOKEN,channelId:env.TELEGRAM_CHANNEL_ID,caption,
+    photo:photo.image_blob,mime:photo.mime,productId,priceAppLink:env.PRICE_APP_LINK
+   });
+  }catch(error){
+   const known=error instanceof TelegramPublishError&&!error.uncertain;
+   const state=known?'failed':'unknown';
+   const code=error instanceof TelegramPublishError?error.code:'UNKNOWN';
+   try{await run(db,'UPDATE telegram_publications SET status=?,error_code=? WHERE request_key=? AND status=\'sending\'',state,code,requestKey)}catch{}
+   if(known)err(error.message,502);
+   err('نتیجه ارسال به تلگرام مشخص نیست؛ پیش از هر تلاش دوباره، کانال را بررسی کن.',503);
+  }
+  try{
+   await run(db,"UPDATE telegram_publications SET status='sent',message_id=?,post_url=?,error_code='',sent_at=CURRENT_TIMESTAMP WHERE request_key=? AND status='sending'",
+    sent.messageId,sent.postUrl,requestKey);
+   await auditBatch(db,user,'telegram.publish','product',productId,'message '+sent.messageId);
+  }catch(error){
+   console.error(JSON.stringify({type:'telegram_publish_audit_error',product_id:productId}));
+  }
+  return reply({ok:true,duplicate:false,message_id:sent.messageId,post_url:sent.postUrl},201);
  }
  if(path==='/api/quote'&&m==='POST'){
   only(seller(user));const body=await readJson(req),p=await product(db,Number(body.product_id));if(!p)err('محصول یافت نشد.',404);
