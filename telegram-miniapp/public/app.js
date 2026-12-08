@@ -330,6 +330,8 @@ async function productDetail(id){
   const submit=publishForm.querySelector('button[type="submit"]');
   if(submit?.disabled)return;
   if(submit){submit.disabled=true;submit.textContent='در حال انتشار…'}
+  const resultBox=document.getElementById('telegram-publish-result');
+  if(resultBox)resultBox.textContent='';
   try{
    const result=await api('/api/telegram/publish',{method:'POST',body:JSON.stringify({
     product_id:p.id,caption:publishForm.elements.caption.value,request_key:publishForm.elements.request_key.value
@@ -342,7 +344,10 @@ async function productDetail(id){
    }
    publishForm.elements.request_key.value=secureUuid();
    notice(result.duplicate?'این درخواست قبلاً منتشر شده بود؛ پست تکراری ساخته نشد.':'محصول همراه دکمه مشاهده قیمت در کانال منتشر شد.');
-  }catch(err){loadError(err)}
+  }catch(err){
+   if(resultBox){const message=document.createElement('p');message.className='form-hint';message.setAttribute('role','alert');message.style.color='#f5b5b5';message.textContent=err?.message||'انتشار ناموفق بود. لطفاً وضعیت کانال را بررسی کن.';resultBox.replaceChildren(message);}
+   loadError(err);
+  }
   finally{if(submit){submit.disabled=false;submit.textContent='انتشار در کانال تلگرام'}}
  });
 }
