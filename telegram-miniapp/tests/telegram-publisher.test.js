@@ -81,3 +81,19 @@ test('marks network failures as uncertain and Telegram API rejections as retryab
     error => error instanceof TelegramPublishError && error.code === 'TELEGRAM_REJECTED' && !error.uncertain
   );
 });
+
+
+test('preserves exact D1 BLOB byte arrays in the multipart image', async () => {
+  const d1Bytes = [255, 216, 255, 224, 0, 16, 128, 13, 10, 255, 217];
+  await sendTelegramPhoto({
+    botToken: 'test-token', channelId: '@haniellgold', caption: 'محصول',
+    photo: d1Bytes, mime: 'image/jpeg', productId: 13,
+    priceAppLink: 'https://t.me/HanielGold_Manager_Bot/pricing',
+    fetcher: async (_url, options) => {
+      const file = options.body.get('photo');
+      assert.equal(file.size, d1Bytes.length);
+      assert.deepEqual(Array.from(new Uint8Array(await file.arrayBuffer())), d1Bytes);
+      return Response.json({ ok: true, result: { message_id: 125 } });
+    }
+  });
+});
