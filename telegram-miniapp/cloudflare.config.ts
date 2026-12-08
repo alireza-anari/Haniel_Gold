@@ -12,7 +12,9 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       DB: bindings.d1({ name: 'haniel-gold-db' }),
       BOT_TOKEN: bindings.secret(),
-      OWNER_TELEGRAM_ID: bindings.secret()
+      OWNER_TELEGRAM_ID: bindings.secret(),
+      TELEGRAM_CHANNEL_ID: bindings.secret(),
+      PRICE_APP_LINK: bindings.secret()
     }
   }
 });
