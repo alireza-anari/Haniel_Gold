@@ -308,7 +308,12 @@ async function apiRequest(req,env,url,user){
    const state=known?'failed':'unknown';
    const code=error instanceof TelegramPublishError?error.code:'UNKNOWN';
    try{await run(db,'UPDATE telegram_publications SET status=?,error_code=? WHERE request_key=? AND status=\'sending\'',state,code,requestKey)}catch{}
-   if(known)err(error.message,502);
+   if(known){
+    // Record a bounded, redacted failure detail without storing any credentials or changing financial data.
+    const detail=String(error.message||'Telegram rejected the request').replaceAll(String(env.BOT_TOKEN),'[redacted]').slice(0,320);
+    try{await audit(db,user,'telegram.publish_failed','product',productId,detail).run()}catch{}
+    err(detail,502);
+   }
    err('نتیجه ارسال به تلگرام مشخص نیست؛ پیش از هر تلاش دوباره، کانال را بررسی کن.',503);
   }
   try{
