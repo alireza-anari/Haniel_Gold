@@ -48,7 +48,9 @@ export async function sendTelegramPhoto({
     inline_keyboard: [[{ text: 'مشاهده قیمت', url: priceUrl }]]
   }));
   const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
-  form.set('photo', new Blob([photo], { type: mime }), `haniel-product-${productId}.${extension}`);
+  // D1 reads BLOB columns as number[]; Blob would stringify a plain array.
+  const photoBytes = Array.isArray(photo) ? Uint8Array.from(photo) : photo;
+  form.set('photo', new Blob([photoBytes], { type: mime }), `haniel-product-${productId}.${extension}`);
 
   let response;
   try {
